@@ -54,6 +54,16 @@ export function isFallbackSwitchStatus(kind: string | undefined, text: string): 
   return /model fallback|provider fallback|switched to fallback|switching to fallback/i.test(text)
 }
 
+/** Lifecycle line a memory provider prints when auto-recall injected context into the turn:
+ *  `agent/memory_manager.describe_recall` renders it as "<glyph> <Provider> — recalled N memories". */
+export function isMemoryRecallStatus(kind: string | undefined, text: string): boolean {
+  if (kind !== 'lifecycle') {
+    return false
+  }
+
+  return /\s[—–-]\srecalled\s+(?:relevant\s+memory|\d+\s+memor(?:y|ies))$/i.test(text.trim())
+}
+
 /** The toast for a gateway `error`, raised only when the card can't fully say it: a session off
  *  screen, or a bare error (no recovered code) whose card copy is generic — the server's own
  *  sentence is often the fix (e.g. which process holds a lock). On screen, a recovered code's
@@ -272,6 +282,18 @@ export function handleStatusEvent(ctx: GatewayEventContext): boolean {
       appendNoticeOnce(deps, sessionId, {
         at: occurredAt,
         id: noticeId('fallback-switch', event, '', occurredAt),
+        text
+      })
+    } else if (sessionId && isMemoryRecallStatus(payload?.kind, coerceGatewayText(payload?.text))) {
+      // Auto-recall injected memory into this turn. The TUI paints the provider's indicator on
+      // its status rail, but Desktop swallows every non-compaction status.update, so the recall
+      // was invisible even though its block was in the prompt. Keep it as a transcript notice
+      // like the fallback switch.
+      const text = coerceGatewayText(payload?.text).trim()
+
+      appendNoticeOnce(deps, sessionId, {
+        at: occurredAt,
+        id: noticeId('memory-recall', event, '', occurredAt),
         text
       })
     }
